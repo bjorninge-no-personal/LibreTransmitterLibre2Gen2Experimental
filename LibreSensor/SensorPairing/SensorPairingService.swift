@@ -141,7 +141,7 @@ public class SensorPairingService: NSObject, NFCTagReaderSessionDelegate, Sensor
                     tag.customCommand(requestFlags: .highDataRate, customCommandCode: 0xA1, customRequestParameters: Data()) { response, error in
 
                         // Without patchInfo the sensor type, and so its generation, is unknown
-                        guard error == nil, response.count == 6 else {
+                        guard error == nil, response.count == 6 || response.count == 8 else {
                             session.invalidate(errorMessage: PairingError.noPatchInfo.localizedDescription)
                             self.sendError(PairingError.noPatchInfo)
                             return
