@@ -106,27 +106,24 @@ public enum SensorType: String, CustomStringConvertible {
     case unknown      = "Libre"
 
     public init(patchInfo: Data) {
+        // Every first-generation Libre 2 (family 3, security version below 9) is decrypted the
+        // same way, whatever its first byte or region, so it is read from byte 2 alone. Pairing
+        // checks the decrypted FRAM's CRCs, which would catch a batch that needs something else.
+        if patchInfo.count != 24 && Self.isFirstGenerationLibre2(patchInfo) {
+            self = .libre2
+            return
+        }
         switch patchInfo[0] {
         case 0xDF, 0xA2: self = .libre1
         case 0xE5, 0xE6: self = .libreUS14day
         case 0x70: self = .libreProH
-        // 0x84: EU sensors with serials starting with 303 (patch info 84 0E 30 01 ..),
-        // still Libre 2 (family 3), security version 0, EU region.
-        // A generation 2 sensor can share a first byte with these (7F 0E 3A 04 ..); it pairs
-        // through Libre2Gen2 and must not be decrypted as a first-generation Libre 2
+        // A generation 2 sensor can share a first byte with first-generation ones (7F 0E 3A 04 ..);
+        // it pairs through Libre2Gen2 and must not be decrypted as a first-generation Libre 2
         case 0xC5, 0x9D, 0xC6, 0x7F, 0x84: self = Self.isGeneration2Libre2(patchInfo) ? .unknown : .libre2
         case 0x76: self = patchInfo[3] == 0x02 ? .libre2US : patchInfo[3] == 0x04 ? .libre2CA : patchInfo[2] >> 4 == 7 ? .libreSense : .unknown
         // Libre 2 Plus (gen2), e.g. US 2C 0A 3A 02; the region byte tells US from CA
         case 0x2C: self = patchInfo[3] == 0x02 ? .libre2US : patchInfo[3] == 0x04 ? .libre2CA : .unknown
-        default:
-            if patchInfo.count == 24 {
-                self = .libre3
-            } else if Self.isFirstGenerationLibre2EU(patchInfo) {
-                // A first byte from a batch not listed above: the rest still says Libre 2 EU
-                self = .libre2
-            } else {
-                self = .unknown
-            }
+        default: self = patchInfo.count == 24 ? .libre3 : .unknown
         }
     }
 
@@ -138,15 +135,13 @@ public enum SensorType: String, CustomStringConvertible {
         return patchInfo[2] >> 4 == 3 && patchInfo[2] & 0x0F >= 9
     }
 
-    /// Libre 2 family (3) with a security version below generation 2's (9), in the EU region (1).
-    /// Patch info can be 6 or 8 bytes; only bytes 2 and 3 are read.
-    static func isFirstGenerationLibre2EU(_ patchInfo: Data) -> Bool {
+    /// Libre 2 family (3) with a first-generation security version (below 9), in any region.
+    /// Patch info can be 6 or 8 bytes; only byte 2 is read.
+    static func isFirstGenerationLibre2(_ patchInfo: Data) -> Bool {
         guard patchInfo.count >= 4 else {
             return false
         }
-        let family = patchInfo[2] >> 4
-        let securityVersion = patchInfo[2] & 0x0F
-        return family == 3 && securityVersion < 9 && patchInfo[3] == 0x01
+        return patchInfo[2] >> 4 == 3 && patchInfo[2] & 0x0F < 9
     }
 
     public var description: String { self.rawValue }

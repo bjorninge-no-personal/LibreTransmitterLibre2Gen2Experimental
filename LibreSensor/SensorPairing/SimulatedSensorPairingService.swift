@@ -99,7 +99,7 @@ public final class SimulatedSensorPairingService: SensorPairingProtocol {
 
         let decryptedBytes: [UInt8]
         do {
-            decryptedBytes = try Libre2.decryptFRAM(type: sensorType, id: [UInt8](sensorUID), info: patchInfo, data: [UInt8](fram))
+            decryptedBytes = try Libre2.decryptCheckedFRAM(id: [UInt8](sensorUID), info: patchInfo, data: [UInt8](fram))
         } catch {
             throw PairingError.decryptionError
         }

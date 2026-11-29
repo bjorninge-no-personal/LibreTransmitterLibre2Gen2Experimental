@@ -214,10 +214,44 @@ class LibreTransmitterTests: XCTestCase {
 
     func testUnlistedFirstByteWithLibre2EUPatchInfoIsLibre2() {
         XCTAssertEqual(SensorType(patchInfo: Data([0x55, 0x0E, 0x30, 0x01, 0x00, 0x00])), .libre2)
-        // Generation 2 (security version 9 or more), another region or another family stays unknown
+        // Generation 2 (security version 9 or more) or another family stays unknown
         XCTAssertEqual(SensorType(patchInfo: Data([0x55, 0x0E, 0x39, 0x01, 0x00, 0x00])), .unknown)
-        XCTAssertEqual(SensorType(patchInfo: Data([0x55, 0x0E, 0x30, 0x02, 0x00, 0x00])), .unknown)
         XCTAssertEqual(SensorType(patchInfo: Data([0x55, 0x0E, 0x70, 0x01, 0x00, 0x00])), .unknown)
+    }
+
+    func testFirstGenerationLibre2IsLibre2InAnyRegion() {
+        // Read from byte 2 alone: region and first byte don't matter
+        for region: UInt8 in [0x01, 0x02, 0x04, 0x08, 0x10] {
+            for version: UInt8 in 0...8 {
+                XCTAssertEqual(SensorType(patchInfo: Data([0x55, 0x0E, 0x30 | version, region, 0x00, 0x00])), .libre2)
+            }
+        }
+        XCTAssertEqual(SensorType(patchInfo: Data([0x76, 0x0E, 0x30, 0x02, 0x00, 0x00])), .libre2)
+        XCTAssertEqual(SensorType(patchInfo: Data([0x2C, 0x0A, 0x34, 0x02, 0x00, 0x00])), .libre2)
+        // Generation 2 and other families keep their labels
+        XCTAssertEqual(SensorType(patchInfo: Data([0x2C, 0x0A, 0x3A, 0x02, 0x00, 0x00])), .libre2US)
+        XCTAssertEqual(SensorType(patchInfo: Data([0x76, 0x0E, 0x39, 0x04, 0x00, 0x00])), .libre2CA)
+        XCTAssertEqual(SensorType(patchInfo: Data([0x2B, 0x0A, 0x3A, 0x08, 0x00, 0x00])), .unknown)
+        XCTAssertEqual(SensorType(patchInfo: Data([0x76, 0x0E, 0x70, 0x01, 0x00, 0x00])), .libreSense)
+        XCTAssertEqual(SensorType(patchInfo: Data([0xDF, 0x00, 0x00, 0x01, 0x00, 0x00])), .libre1)
+        XCTAssertEqual(SensorType(patchInfo: Data([0xE5, 0x00, 0x03, 0x02, 0x00, 0x00])), .libreUS14day)
+        XCTAssertEqual(SensorType(patchInfo: Data([0x70, 0x00, 0x10, 0x00, 0x00, 0x00])), .libreProH)
+    }
+
+    func testPairingDecryptionChecksTheFRAMCRCs() throws {
+        let uid = Libre2.Example2.sensorId
+        let info = Data(Libre2.Example2.sensorInfo)
+        let fram = Libre2.Example2.buffer
+        let decrypted = try Libre2.decryptCheckedFRAM(id: uid, info: info, data: fram)
+        XCTAssertEqual(SensorData(bytes: decrypted)?.hasValidCRCs, true)
+
+        // Patch info bytes 4 and 5 key the decryption: other ones give FRAM that fails its CRCs
+        var otherInfo = info
+        otherInfo[4] ^= 0x01
+        XCTAssertThrowsError(try Libre2.decryptCheckedFRAM(id: uid, info: otherInfo, data: fram))
+        var damaged = fram
+        damaged[30] ^= 0xFF
+        XCTAssertThrowsError(try Libre2.decryptCheckedFRAM(id: uid, info: info, data: damaged))
     }
 
     func testEightBytePatchInfoIsRead() {

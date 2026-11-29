@@ -233,14 +233,14 @@ public class SensorPairingService: NSObject, NFCTagReaderSessionDelegate, Sensor
                                         
 
                                         do {
-                                            let decryptedBytes = try Libre2.decryptFRAM(type: sensorType, id: [UInt8](sensorUID), info: patchInfo, data: [UInt8](fram))
+                                            let decryptedBytes = try Libre2.decryptCheckedFRAM(id: [UInt8](sensorUID), info: patchInfo, data: [UInt8](fram))
 
                                             self.sendUpdate(SensorPairingInfo(uuid: sensorUID, patchInfo: patchInfo, fram: Data(decryptedBytes), streamingEnabled: streamingEnabled, macAddress: macAddress))
                                             session.invalidate()
                                             return
                                         } catch {
-                                            print("problem decrypting")
-                                            session.invalidate(errorMessage: PairingError.decryptionError.localizedDescription)
+                                            self.logger.error("Pairing stopped, could not decrypt a first-generation Libre 2: patch info \(patchHex, privacy: .public), \(String(describing: error), privacy: .public)")
+                                            session.invalidate(errorMessage: "\(PairingError.decryptionError.localizedDescription) (patch info: \(patchHex.uppercased()))")
                                             self.sendError(PairingError.decryptionError)
                                         }
                                     }
